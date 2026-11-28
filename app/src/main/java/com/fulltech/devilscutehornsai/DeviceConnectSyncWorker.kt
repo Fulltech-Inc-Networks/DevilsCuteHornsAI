@@ -60,8 +60,20 @@ internal class DeviceConnectSendWorker(
             val batch = try {
                 client.createBatch(batchId)
             } catch (error: DeviceConnectHttpException) {
-                // No active paired recipients is not a failed answer.
-                if (error.statusCode == 409) return Result.success()
+                val message = error.message.orEmpty()
+
+                if (error.statusCode == 409 &&
+                    message.contains("expired", ignoreCase = true)
+                ) {
+                    preferences.edit().remove(batchKey).apply()
+                    return Result.retry()
+                }
+
+                android.util.Log.e(
+                    "DCHDeviceConnect",
+                    "Batch creation failed: ${error.message}",
+                    error
+                )
                 throw error
             }
 
