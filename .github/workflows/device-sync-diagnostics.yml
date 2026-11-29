@@ -1,0 +1,56 @@
+name: Device Sync Live Diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Inspect remote D1 delivery records
+        working-directory: device-sync
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "===== ACTIVE PAIRINGS ====="
+          npx --yes wrangler@4.168.0 d1 execute dch-device-sync --remote --command "
+          SELECT a.name AS device_a,b.name AS device_b,
+          datetime(p.created_at/1000,'unixepoch') AS paired_at
+          FROM device_pairs p
+          JOIN devices a ON a.id=p.device_a_id
+          JOIN devices b ON b.id=p.device_b_id
+          WHERE p.revoked_at IS NULL
+          ORDER BY p.created_at DESC LIMIT 20;"
+
+          echo "===== RECENT TRANSFERS ====="
+          npx --yes wrangler@4.168.0 d1 execute dch-device-sync --remote --command "
+          SELECT s.name AS sender,r.name AS recipient,t.status,
+          datetime(t.created_at/1000,'unixepoch') AS uploaded_at,
+          t.acknowledged_at IS NOT NULL AS acknowledged
+          FROM transfers t
+          JOIN devices s ON s.id=t.sender_device_id
+          JOIN devices r ON r.id=t.recipient_device_id
+          ORDER BY t.created_at DESC LIMIT 20;"
+
+          echo "===== BATCH RECIPIENTS ====="
+          npx --yes wrangler@4.168.0 d1 execute dch-device-sync --remote --command "
+          SELECT d.name AS sender,r.name AS recipient,
+          br.status,br.transfer_id,
+          datetime(b.created_at/1000,'unixepoch') AS created_at
+          FROM transfer_batch_recipients br
+          JOIN transfer_batches b ON b.id=br.batch_id
+          JOIN devices d ON d.id=b.sender_device_id
+          JOIN devices r ON r.id=br.recipient_device_id
+          ORDER BY b.created_at DESC LIMIT 20;"
