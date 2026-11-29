@@ -82,6 +82,28 @@ jobs:
         run: |
           gradle --no-daemon :app:assembleRelease
 
+      - name: Verify APK signature and manifest
+        run: |
+          set -euo pipefail
+
+          APK="app/build/outputs/apk/release/app-release.apk"
+
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+          test -f "$APK"
+
+          echo "===== APK SIGNATURE ====="
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          echo "===== APK MANIFEST ====="
+          "$AAPT" dump badging "$APK" | head -n 25
+
+          echo "===== APK ARCHIVE ====="
+          unzip -t "$APK" | tail -n 2
+
       - name: Prepare release assets and manifest
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
@@ -126,9 +148,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            release-assets/DCH-AI-*.apk \
-            release-assets/latest.json \
-            --title "DCH AI $GITHUB_REF_NAME" \
-            --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" \
+              release-assets/DCH-AI-*.apk \
+              release-assets/latest.json \
+              --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              release-assets/DCH-AI-*.apk \
+              release-assets/latest.json \
+              --title "DCH AI $GITHUB_REF_NAME" \
+              --generate-notes
+          fi
 
