@@ -1,6 +1,7 @@
 package com.fulltech.devilscutehornsai
 
 import android.content.Context
+import android.util.Log
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import org.json.JSONObject
@@ -19,20 +20,31 @@ internal class DeviceConnectSendWorker(
     }
 
     override fun doWork(): Result {
+        Log.i("DCHDeviceConnect", "Sender worker started.")
+
         if (DeviceConnectServiceConfig.BASE_URL.isBlank()) {
+            Log.w("DCHDeviceConnect", "Sender stopped: service URL is blank.")
             return Result.success()
         }
 
         val sessionId = inputData.getString(KEY_SESSION_ID)
-            ?: return Result.failure()
+            ?: return Result.failure().also {
+                Log.e("DCHDeviceConnect", "Sender stopped: session ID missing.")
+            }
 
         return try {
             val repository = SessionRepository(applicationContext)
             val session = repository.getSession(sessionId)
-                ?: return Result.success()
+                ?: return Result.success().also {
+                    Log.w("DCHDeviceConnect", "Sender stopped: session not found.")
+                }
 
             // Never transfer unfinished or unsaved answers.
-            if (session.answerText.isBlank()) return Result.success()
+            if (session.answerText.isBlank()) return Result.success().also {
+                Log.w("DCHDeviceConnect", "Sender stopped: saved answer is blank.")
+            }
+
+            Log.i("DCHDeviceConnect", "Completed session found; preparing batch.")
 
             val question = session.questionTextForSpeech
                 .ifBlank { session.approvedText }
@@ -78,7 +90,11 @@ internal class DeviceConnectSendWorker(
             }
 
             val recipients = batch.optJSONArray("recipients")
-                ?: return Result.success()
+                ?: return Result.success().also {
+                    Log.e("DCHDeviceConnect", "Batch response has no recipients array.")
+                }
+
+            Log.i("DCHDeviceConnect", "Batch recipient count: ${recipients.length()}.")
 
             val initialStatus = client.getBatchStatus(batchId)
             val payloadPrefix = "sender_payload_${batchId}_"
@@ -122,11 +138,18 @@ internal class DeviceConnectSendWorker(
                     continue
                 }
 
-                if (!recipient.optBoolean("active", false)) continue
-
+                val active = recipient.optBoolean("active", false)
                 val recipientPublicKey = recipient.optString("publicKey")
 
-                if (recipientId.isBlank() || recipientPublicKey.isBlank()) {
+                Log.i(
+                    "DCHDeviceConnect",
+                    "Recipient check: active=$active, publicKeyPresent=${recipientPublicKey.isNotBlank()}, status=${deliveryStatus ?: "unknown"}."
+                )
+
+                if (!active) continue
+
+                if (recipientPublicKey.isBlank()) {
+                    Log.e("DCHDeviceConnect", "Recipient skipped: public key missing.")
                     continue
                 }
 
@@ -195,12 +218,18 @@ internal class DeviceConnectSendWorker(
                         .put("wrappedKey", encryptedPayload.getString("wrappedKey"))
                         .put("keyNonce", encryptedPayload.getString("keyNonce"))
                 )
+
+                Log.i("DCHDeviceConnect", "Encrypted transfer upload succeeded.")
             }
 
             // Reconcile delivery after uploads. Keep ciphertext for pending
             // recipients so a later retry can upload the identical payload.
             val finalStatus = client.getBatchStatus(batchId)
             val finalRows = finalStatus.optJSONArray("recipients")
+            Log.i(
+                "DCHDeviceConnect",
+                "Batch result: status=${finalStatus.optString("status")}, recipientRows=${finalRows?.length() ?: 0}."
+            )
 
             if (finalStatus.optString("status") == "expired") {
                 preferences.edit().apply {
@@ -226,9 +255,10 @@ internal class DeviceConnectSendWorker(
 
             Result.success()
         } catch (error: IOException) {
+            Log.e("DCHDeviceConnect", "Sender I/O or HTTP failure: ${error.message}", error)
             Result.retry()
         } catch (error: Exception) {
-            // Invalid data or cryptographic failures should not loop forever.
+            Log.e("DCHDeviceConnect", "Sender unexpected failure: ${error.message}", error)
             Result.failure()
         }
     }
