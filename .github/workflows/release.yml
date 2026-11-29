@@ -131,3 +131,4 @@ jobs:
             release-assets/latest.json \
             --title "DCH AI $GITHUB_REF_NAME" \
             --generate-notes
+\n
