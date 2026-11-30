@@ -1613,7 +1613,7 @@ private fun ReadingSettingsScreen(
             onValueChange = {
                 settings = settings.copy(speechRate = it)
             },
-            valueRange = 0.25f..1.2f
+            valueRange = 0.10f..1.2f
         )
         Text(
             "Slower speech is easier to follow. Default: 0.82.",

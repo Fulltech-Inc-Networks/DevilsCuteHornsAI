@@ -40,7 +40,7 @@ class DchReadingSettingsStore(context: Context) {
 
     fun save(settings: DchReadingSettings) {
         preferences.edit()
-            .putFloat("speech_rate", settings.speechRate.coerceIn(0.25f, 1.2f))
+            .putFloat("speech_rate", settings.speechRate.coerceIn(0.10f, 1.2f))
             .putFloat("speech_pitch", settings.speechPitch.coerceIn(0.8f, 1.2f))
             .putString("voice_name", settings.voiceName)
             .putFloat("font_size", settings.fontSize.coerceIn(13f, 24f))
