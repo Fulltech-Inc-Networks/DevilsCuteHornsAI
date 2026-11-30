@@ -427,6 +427,33 @@ class DchVoiceEngine(context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
+    fun previous() {
+        if (parts.isEmpty()) return
+
+        val targetPart = if (currentPart >= parts.size) {
+            parts.lastIndex
+        } else {
+            currentPart - 1
+        }
+
+        if (targetPart < 0) return
+
+        activeUtteranceId = ""
+        engine?.stop()
+        pendingPlay = false
+        paused = false
+        isPlaying = false
+        currentPart = targetPart
+        currentRepeat = 1
+
+        if (!ready) {
+            pendingPlay = true
+            status = "Preparing speech..."
+        } else {
+            speakCurrentPart()
+        }
+    }
+
     private fun speakCurrentPart() {
         if (!ready || parts.isEmpty()) return
 

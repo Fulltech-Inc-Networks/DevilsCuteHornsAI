@@ -2301,7 +2301,7 @@ private fun SessionDetailScreen(
             DchHardwareKeyRouter.setPlaybackControls(
                 onDownShort = { voiceEngine.next() },
                 onDownLong = { voiceEngine.resume() },
-                onUpShort = { voiceEngine.replay() },
+                onUpShort = { voiceEngine.previous() },
                 onUpLong = { voiceEngine.pause() }
             )
         } else {
